@@ -6,6 +6,19 @@ from player import Player
 from ghost import Ghost
 
 pygame.init()
+pygame.mixer.init()
+
+start_sound = pygame.mixer.Sound("sounds/starting sound.mp3")
+coin_sound = pygame.mixer.Sound("sounds/coin.mp3")
+game_over_sound = pygame.mixer.Sound("sounds/game-over.mp3")
+victory_sound = pygame.mixer.Sound("sounds/victory.mp3")
+
+start_sound.set_volume(0.6)
+coin_sound.set_volume(0.4)
+game_over_sound.set_volume(0.8)
+victory_sound.set_volume(0.8)
+
+start_sound.play()
 
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Pac-Man")
@@ -87,6 +100,8 @@ lives = 3
 winner = False
 game_over = False
 
+start_sound.play()
+
 running = True
 
 while running:
@@ -147,10 +162,12 @@ while running:
             if player_rect.colliderect(pellet):
                 pellets.remove(pellet)
                 score += 10
+                coin_sound.play()
 
         # Winner
         if len(pellets) == 0:
             winner = True
+            victory_sound.play()
 
         # Ghost Collision
         if (
@@ -163,6 +180,7 @@ while running:
             if lives <= 0:
 
                 game_over = True
+                game_over_sound.play()
 
             else:
 
