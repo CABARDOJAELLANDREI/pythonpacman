@@ -1,323 +1,330 @@
 import pygame
 import sys
+import os
+
+# Prevent WASAPI sound missing endpoint crashes
+os.environ["SDL_AUDIODRIVER"] = "directsound"
+
 from settings import *
 from maze import maze
 from player import Player
 from ghost import Ghost
+from racing import run_racing_game
+from space_invaders import run_space_invaders
+from snake import run_snake
+from tetris import run_tetris
+from donkey_kong import run_donkey_kong
 
 pygame.init()
 pygame.mixer.init()
 
-start_sound = pygame.mixer.Sound("sounds/starting sound.mp3")
-coin_sound = pygame.mixer.Sound("sounds/coin.mp3")
-game_over_sound = pygame.mixer.Sound("sounds/game-over.mp3")
-victory_sound = pygame.mixer.Sound("sounds/victory.mp3")
+# Audio Setup
+try:
+    start_sound = pygame.mixer.Sound("sounds/starting sound.mp3")
+    coin_sound = pygame.mixer.Sound("sounds/coin.mp3")
+    game_over_sound = pygame.mixer.Sound("sounds/game-over.mp3")
+    victory_sound = pygame.mixer.Sound("sounds/victory.mp3")
 
-start_sound.set_volume(0.6)
-coin_sound.set_volume(0.4)
-game_over_sound.set_volume(0.8)
-victory_sound.set_volume(0.8)
-
-start_sound.play()
+    start_sound.set_volume(0.6)
+    coin_sound.set_volume(0.4)
+    game_over_sound.set_volume(0.8)
+    victory_sound.set_volume(0.8)
+except Exception as e:
+    print(f"Warning: Sound files could not be loaded: {e}")
 
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
-pygame.display.set_caption("Pac-Man")
-
+pygame.display.set_caption("Arcade Game Center")
 clock = pygame.time.Clock()
 
-font = pygame.font.SysFont("Arial", 24)
-big_font = pygame.font.SysFont("Arial", 42)
+font = pygame.font.SysFont("Arial", 22)
+big_font = pygame.font.SysFont("Arial", 38)
 
 
+# ---------------- PAC-MAN ENGINE ----------------
 def create_pellets():
-
     pellet_list = []
-
     for row in range(ROWS):
         for col in range(COLS):
-
             if maze[row][col] == ".":
-
                 pellet_list.append(
                     pygame.Rect(
                         col * TILE_SIZE + TILE_SIZE // 2 - 3,
                         row * TILE_SIZE + TILE_SIZE // 2 - 3,
-                        6,
-                        6
+                        6, 6
                     )
                 )
-
     return pellet_list
 
 
 def create_walls():
-
     wall_list = []
-
     for row in range(ROWS):
         for col in range(COLS):
-
             if maze[row][col] == "#":
-
                 wall_list.append(
                     pygame.Rect(
-                        col * TILE_SIZE,
-                        row * TILE_SIZE,
-                        TILE_SIZE,
-                        TILE_SIZE
+                        col * TILE_SIZE, row * TILE_SIZE,
+                        TILE_SIZE, TILE_SIZE
                     )
                 )
-
     return wall_list
 
 
-def reset_game():
-
+def reset_pacman(level):
     player = Player()
+    ghosts = []
 
-    ghost1 = Ghost(
-        TILE_SIZE * 9 + 6,
-        TILE_SIZE * 7 + 6,
-        (255, 0, 0)
-    )
+    if level == 1:
+        ghosts.append(Ghost(TILE_SIZE * 9 + 6, TILE_SIZE * 7 + 6, (255, 0, 0), speed=2))
+        ghosts.append(Ghost(TILE_SIZE * 5 + 6, TILE_SIZE * 11 + 6, (255, 105, 180), speed=2))
+    elif level == 2:
+        ghosts.append(Ghost(TILE_SIZE * 9 + 6, TILE_SIZE * 7 + 6, (255, 0, 0), speed=2))
+        ghosts.append(Ghost(TILE_SIZE * 5 + 6, TILE_SIZE * 11 + 6, (255, 105, 180), speed=2))
+        ghosts.append(Ghost(TILE_SIZE * 13 + 6, TILE_SIZE * 11 + 6, (0, 255, 255), speed=2))
+    elif level == 3:
+        ghosts.append(Ghost(TILE_SIZE * 9 + 6, TILE_SIZE * 7 + 6, (255, 0, 0), speed=3.5))
+        ghosts.append(Ghost(TILE_SIZE * 5 + 6, TILE_SIZE * 11 + 6, (255, 105, 180), speed=3.5))
+        ghosts.append(Ghost(TILE_SIZE * 13 + 6, TILE_SIZE * 11 + 6, (0, 255, 255), speed=3.5))
 
-    ghost2 = Ghost(
-        TILE_SIZE * 5 + 6,
-        TILE_SIZE * 11 + 6,
-        (255, 105, 180)
-    )
-
-    return player, ghost1, ghost2, create_pellets()
+    return player, ghosts, create_pellets()
 
 
-walls = create_walls()
+def run_pacman_game(level):
+    try:
+        start_sound.play()
+    except NameError:
+        pass
 
-player, ghost1, ghost2, pellets = reset_game()
+    walls = create_walls()
+    player, ghosts, pellets = reset_pacman(level)
 
-score = 0
-lives = 3
+    score = 0
+    lives = 3
+    winner = False
+    game_over = False
 
-winner = False
-game_over = False
+    while True:
+        clock.tick(FPS)
 
-start_sound.play()
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return "QUIT"
 
-running = True
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    return "PACMAN_MENU"
 
-while running:
+                if event.key == pygame.K_r and (winner or game_over):
+                    player, ghosts, pellets = reset_pacman(level)
+                    score = 0
+                    lives = 3
+                    winner = False
+                    game_over = False
 
-    clock.tick(FPS)
+                if not winner and not game_over:
+                    if event.key == pygame.K_LEFT:
+                        player.dx = -player.speed
+                        player.dy = 0
+                    elif event.key == pygame.K_RIGHT:
+                        player.dx = player.speed
+                        player.dy = 0
+                    elif event.key == pygame.K_UP:
+                        player.dx = 0
+                        player.dy = -player.speed
+                    elif event.key == pygame.K_DOWN:
+                        player.dx = 0
+                        player.dy = player.speed
 
-    for event in pygame.event.get():
+        if not winner and not game_over:
+            player.move(walls)
+            for ghost in ghosts:
+                ghost.move(walls)
 
-        if event.type == pygame.QUIT:
-            running = False
+            player_rect = pygame.Rect(player.x, player.y, player.size, player.size)
 
-        if event.type == pygame.KEYDOWN:
+            for pellet in pellets[:]:
+                if player_rect.colliderect(pellet):
+                    pellets.remove(pellet)
+                    score += 10
+                    try:
+                        coin_sound.play()
+                    except NameError:
+                        pass
 
-            if event.key == pygame.K_r and (winner or game_over):
+            if len(pellets) == 0:
+                winner = True
+                try:
+                    victory_sound.play()
+                except NameError:
+                    pass
 
-                player, ghost1, ghost2, pellets = reset_game()
+            hit_ghost = False
+            for ghost in ghosts:
+                if player_rect.colliderect(ghost.get_rect()):
+                    hit_ghost = True
+                    break
 
-                score = 0
-                lives = 3
+            if hit_ghost:
+                lives -= 1
+                if lives <= 0:
+                    game_over = True
+                    try:
+                        game_over_sound.play()
+                    except NameError:
+                        pass
+                else:
+                    player, ghosts, _ = reset_pacman(level)
 
-                winner = False
-                game_over = False
+        screen.fill(BLACK)
+        for wall in walls:
+            pygame.draw.rect(screen, BLUE, wall)
+        for pellet in pellets:
+            pygame.draw.circle(screen, WHITE, pellet.center, 3)
 
-            if not winner and not game_over:
+        player.draw(screen)
+        for ghost in ghosts:
+            ghost.draw(screen)
 
-                if event.key == pygame.K_LEFT:
-                    player.dx = -player.speed
-                    player.dy = 0
+        pygame.draw.rect(screen, (40, 40, 40), (0, HEIGHT - 50, WIDTH, 50))
+        score_text = font.render(f"Score: {score}", True, WHITE)
+        level_text = font.render(f"Lvl: {level}", True, YELLOW)
+        lives_text = font.render(f"Lives: {lives}", True, WHITE)
 
-                elif event.key == pygame.K_RIGHT:
-                    player.dx = player.speed
-                    player.dy = 0
+        screen.blit(score_text, (10, HEIGHT - 35))
+        screen.blit(level_text, (WIDTH // 2 - 25, HEIGHT - 35))
+        screen.blit(lives_text, (WIDTH - 100, HEIGHT - 35))
 
-                elif event.key == pygame.K_UP:
-                    player.dx = 0
-                    player.dy = -player.speed
+        if winner:
+            winner_text = big_font.render("WINNER!", True, YELLOW)
+            restart_text = font.render("Press R to Play Again | ESC for Menu", True, WHITE)
+            screen.blit(winner_text, (WIDTH // 2 - winner_text.get_width() // 2, HEIGHT // 2 - 40))
+            screen.blit(restart_text, (WIDTH // 2 - restart_text.get_width() // 2, HEIGHT // 2 + 15))
 
+        if game_over:
+            game_over_text = big_font.render("GAME OVER", True, (255, 0, 0))
+            restart_text = font.render("Press R to Restart | ESC for Menu", True, WHITE)
+            screen.blit(game_over_text, (WIDTH // 2 - game_over_text.get_width() // 2, HEIGHT // 2 - 40))
+            screen.blit(restart_text, (WIDTH // 2 - restart_text.get_width() // 2, HEIGHT // 2 + 15))
+
+        pygame.display.flip()
+
+
+def pacman_menu():
+    selected_level = 0
+    options = [
+        "Level 1 (2 Ghosts)",
+        "Level 2 (3 Ghosts)",
+        "Level 3 (3 Fast Ghosts)",
+        "Back to Main Menu"
+    ]
+
+    while True:
+        clock.tick(FPS)
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return "QUIT"
+
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_UP:
+                    selected_level = (selected_level - 1) % len(options)
                 elif event.key == pygame.K_DOWN:
-                    player.dx = 0
-                    player.dy = player.speed
+                    selected_level = (selected_level + 1) % len(options)
+                elif event.key == pygame.K_ESCAPE:
+                    return "MAIN_MENU"
+                elif event.key == pygame.K_RETURN:
+                    if selected_level == 0:
+                        res = run_pacman_game(1)
+                    elif selected_level == 1:
+                        res = run_pacman_game(2)
+                    elif selected_level == 2:
+                        res = run_pacman_game(3)
+                    elif selected_level == 3:
+                        return "MAIN_MENU"
 
-    if not winner and not game_over:
+                    if res == "QUIT":
+                        return "QUIT"
 
-        player.move(walls)
+        screen.fill(BLACK)
+        title_text = big_font.render("PAC-MAN LEVEL SELECT", True, YELLOW)
+        screen.blit(title_text, (WIDTH // 2 - title_text.get_width() // 2, 80))
 
-        ghost1.move(walls)
-        ghost2.move(walls)
+        inst_text = font.render("Choose your difficulty:", True, WHITE)
+        screen.blit(inst_text, (WIDTH // 2 - inst_text.get_width() // 2, 140))
 
-        player_rect = pygame.Rect(
-            player.x,
-            player.y,
-            player.size,
-            player.size
-        )
-        # Collect Pellets
-        for pellet in pellets[:]:
+        for idx, option in enumerate(options):
+            color = YELLOW if idx == selected_level else WHITE
+            prefix = "> " if idx == selected_level else "  "
+            opt_text = font.render(prefix + option, True, color)
+            screen.blit(opt_text, (WIDTH // 2 - 120, 210 + idx * 50))
 
-            if player_rect.colliderect(pellet):
-                pellets.remove(pellet)
-                score += 10
-                coin_sound.play()
+        pygame.display.flip()
 
-        # Winner
-        if len(pellets) == 0:
-            winner = True
-            victory_sound.play()
 
-        # Ghost Collision
-        if (
-                player_rect.colliderect(ghost1.get_rect()) or
-                player_rect.colliderect(ghost2.get_rect())
-        ):
+# ---------------- MAIN ARCADE MENU LOOP ----------------
+def main_menu():
+    selected_option = 0
+    options = [
+        "1. Pac-Man (3 Levels)",
+        "2. Sports & Racing",
+        "3. Space Invaders",
+        "4. Snake",
+        "5. Tetris",
+        "6. Donkey Kong",
+        "7. Exit"
+    ]
 
-            lives -= 1
+    while True:
+        clock.tick(FPS)
 
-            if lives <= 0:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
 
-                game_over = True
-                game_over_sound.play()
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_UP:
+                    selected_option = (selected_option - 1) % len(options)
+                elif event.key == pygame.K_DOWN:
+                    selected_option = (selected_option + 1) % len(options)
+                elif event.key == pygame.K_RETURN:
+                    result = None
+                    if selected_option == 0:
+                        result = pacman_menu()
+                    elif selected_option == 1:
+                        result = run_racing_game(screen, clock)
+                    elif selected_option == 2:
+                        result = run_space_invaders(screen, clock)
+                    elif selected_option == 3:
+                        result = run_snake(screen, clock)
+                    elif selected_option == 4:
+                        result = run_tetris(screen, clock)
+                    elif selected_option == 5:
+                        result = run_donkey_kong(screen, clock)
+                    elif selected_option == 6:
+                        pygame.quit()
+                        sys.exit()
 
-            else:
+                    if result == "QUIT":
+                        pygame.quit()
+                        sys.exit()
 
-                player = Player()
+        screen.fill(BLACK)
 
-                ghost1 = Ghost(
-                    TILE_SIZE * 9 + 6,
-                    TILE_SIZE * 7 + 6,
-                    (255, 0, 0)
-                )
+        title_text = big_font.render("ARCADE GAME CENTER", True, YELLOW)
+        screen.blit(title_text, (WIDTH // 2 - title_text.get_width() // 2, 40))
 
-                ghost2 = Ghost(
-                    TILE_SIZE * 5 + 6,
-                    TILE_SIZE * 11 + 6,
-                    (255, 105, 180)
-                )
+        instruction_text = font.render("Use UP/DOWN arrows & ENTER to select", True, WHITE)
+        screen.blit(instruction_text, (WIDTH // 2 - instruction_text.get_width() // 2, 90))
 
-    # ---------------- DRAW ----------------
+        for idx, option in enumerate(options):
+            color = YELLOW if idx == selected_option else WHITE
+            prefix = "> " if idx == selected_option else "  "
+            opt_text = font.render(prefix + option, True, color)
+            screen.blit(opt_text, (WIDTH // 2 - 120, 145 + idx * 40))
 
-    screen.fill(BLACK)
+        pygame.display.flip()
 
-    # Draw Maze
-    for wall in walls:
-        pygame.draw.rect(
-            screen,
-            BLUE,
-            wall
-        )
 
-    # Draw Pellets
-    for pellet in pellets:
-        pygame.draw.circle(
-            screen,
-            WHITE,
-            pellet.center,
-            3
-        )
-
-    # Draw Player
-    player.draw(screen)
-
-    # Draw Ghosts
-    ghost1.draw(screen)
-    ghost2.draw(screen)
-
-    # Bottom Bar
-    pygame.draw.rect(
-        screen,
-        (40, 40, 40),
-        (0, HEIGHT - 50, WIDTH, 50)
-    )
-
-    score_text = font.render(
-        f"Score: {score}",
-        True,
-        WHITE
-    )
-
-    lives_text = font.render(
-        f"Lives: {lives}",
-        True,
-        WHITE
-    )
-
-    screen.blit(
-        score_text,
-        (10, HEIGHT - 35)
-    )
-
-    screen.blit(
-        lives_text,
-        (WIDTH - 120, HEIGHT - 35)
-    )
-
-    # ---------------- WINNER ----------------
-
-    if winner:
-        winner_text = big_font.render(
-            "WINNER!",
-            True,
-            (255, 255, 0)
-        )
-
-        restart_text = font.render(
-            "Press R to Play Again",
-            True,
-            WHITE
-        )
-
-        screen.blit(
-            winner_text,
-            (
-                WIDTH // 2 - winner_text.get_width() // 2,
-                HEIGHT // 2 - 40
-            )
-        )
-
-        screen.blit(
-            restart_text,
-            (
-                WIDTH // 2 - restart_text.get_width() // 2,
-                HEIGHT // 2 + 15
-            )
-        )
-
-    # ---------------- GAME OVER ----------------
-
-    if game_over:
-        game_over_text = big_font.render(
-            "GAME OVER",
-            True,
-            (255, 0, 0)
-        )
-
-        restart_text = font.render(
-            "Press R to Restart",
-            True,
-            WHITE
-        )
-
-        screen.blit(
-            game_over_text,
-            (
-                WIDTH // 2 - game_over_text.get_width() // 2,
-                HEIGHT // 2 - 40
-            )
-        )
-
-        screen.blit(
-            restart_text,
-            (
-                WIDTH // 2 - restart_text.get_width() // 2,
-                HEIGHT // 2 + 15
-            )
-        )
-
-    pygame.display.flip()
-
-pygame.quit()
-sys.exit()
+if __name__ == "__main__":
+    main_menu()

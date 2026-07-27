@@ -4,13 +4,13 @@ from settings import *
 
 class Ghost:
 
-    def __init__(self, x, y, color):
+    def __init__(self, x, y, color, speed=2):
 
         self.x = x
         self.y = y
 
         self.size = TILE_SIZE - 12
-        self.speed = 2
+        self.speed = speed
 
         self.color = color
 
