@@ -6,16 +6,31 @@ import random
 # Prevent WASAPI sound missing endpoint crashes
 os.environ["SDL_AUDIODRIVER"] = "directsound"
 
-from settings import *
-from maze import maze
-from player import Player
-from ghost import Ghost
+# Import Pac-Man engine from merged file
+from pacman_game import *
+
+# Import Maze & Chase games
+from bomberman import run_bomberman
+from chips_challenge import run_chips_challenge
+from gauntlet import run_gauntlet
+
+# Import Platformer games
+from donkey_kong import run_donkey_kong
+from super_mario import run_super_mario
+from lode_runner import run_lode_runner
+from prince_of_persia import run_prince_of_persia
+from commander_keen import run_commander_keen
+from jazz_jackrabbit import run_jazz_jackrabbit
+from dangerous_dave import run_dangerous_dave
+
+# Import other game modules
 from racing import run_racing_game
 from space_invaders import run_space_invaders
 from snake import run_snake
 from tetris import run_tetris
-from donkey_kong import run_donkey_kong
 from agario import run_agario
+from breakout import run_breakout
+from dig_dug import run_dig_dug
 
 pygame.init()
 
@@ -46,7 +61,6 @@ if audio_available:
     except Exception as e:
         print(f"Warning: Sound effects could not be loaded: {e}")
 
-    # Load and play happy.mp3 as background menu music
     try:
         pygame.mixer.music.load("sounds/happy.mp3")
         pygame.mixer.music.set_volume(0.5)
@@ -59,13 +73,16 @@ clock = pygame.time.Clock()
 
 font = pygame.font.SysFont("Impact", 22)
 big_font = pygame.font.SysFont("Impact", 38)
+font_cat = pygame.font.SysFont("Arial", 20, bold=True)
+font_item = pygame.font.SysFont("Arial", 16, bold=True)
+font_desc = pygame.font.SysFont("Arial", 12, italic=True)
 
 
 def play_menu_music():
     if audio_available:
         try:
             if not pygame.mixer.music.get_busy():
-                pygame.mixer.music.play(-1)  # -1 loops endlessly
+                pygame.mixer.music.play(-1)
         except Exception:
             pass
 
@@ -81,16 +98,13 @@ def stop_menu_music():
 # ---------------- MENU ANIMATIONS CLASS ----------------
 class MenuAnimations:
     def __init__(self):
-        # Pac-Man & Ghost Chase Animation
         self.pac_x = -30
         self.pac_y = 20
         self.pac_speed = 3
 
-        # Racing Cars Animation
         self.car1_x = -50
         self.car2_x = WIDTH + 50
 
-        # Falling Tetris Blocks
         self.tetris_blocks = []
         colors = [(255, 0, 0), (0, 255, 255), (255, 255, 0), (0, 255, 0), (160, 32, 240)]
         for _ in range(8):
@@ -104,7 +118,6 @@ class MenuAnimations:
             })
 
     def update_and_draw(self, surface):
-        # 1. Update and Draw Tetris Blocks
         for b in self.tetris_blocks:
             b['y'] += b['speed']
             if b['y'] > HEIGHT:
@@ -114,7 +127,6 @@ class MenuAnimations:
             pygame.draw.rect(surface, b['color'], (b['x'], b['y'], b['size'], b['size']))
             pygame.draw.rect(surface, b['color'], (b['x'] + b['size'], b['y'], b['size'], b['size']))
 
-        # 2. Update and Draw Pac-Man & Ghost
         self.pac_x += self.pac_speed
         if self.pac_x > WIDTH + 80:
             self.pac_x = -80
@@ -126,14 +138,11 @@ class MenuAnimations:
         pygame.draw.circle(surface, (255, 255, 255), (int(ghost_x) - 4, self.pac_y - 4), 3)
         pygame.draw.circle(surface, (255, 255, 255), (int(ghost_x) + 4, self.pac_y - 4), 3)
 
-        # 3. Update and Draw Racing Cars
         self.car1_x += 4.5
         self.car2_x -= 3.5
 
-        if self.car1_x > WIDTH + 60:
-            self.car1_x = -60
-        if self.car2_x < -60:
-            self.car2_x = WIDTH + 60
+        if self.car1_x > WIDTH + 60: self.car1_x = -60
+        if self.car2_x < -60: self.car2_x = WIDTH + 60
 
         pygame.draw.rect(surface, (255, 50, 50), (int(self.car1_x), HEIGHT - 25, 30, 14), border_radius=3)
         pygame.draw.circle(surface, (200, 200, 200), (int(self.car1_x) + 6, HEIGHT - 10), 4)
@@ -147,282 +156,73 @@ class MenuAnimations:
 menu_anim = MenuAnimations()
 
 
-# ---------------- PAC-MAN ENGINE ----------------
-def create_pellets():
-    pellet_list = []
-    for row in range(ROWS):
-        for col in range(COLS):
-            if maze[row][col] == ".":
-                pellet_list.append(
-                    pygame.Rect(
-                        col * TILE_SIZE + TILE_SIZE // 2 - 3,
-                        row * TILE_SIZE + TILE_SIZE // 2 - 3,
-                        6, 6
-                    )
-                )
-    return pellet_list
-
-
-def create_walls():
-    wall_list = []
-    for row in range(ROWS):
-        for col in range(COLS):
-            if maze[row][col] == "#":
-                wall_list.append(
-                    pygame.Rect(
-                        col * TILE_SIZE, row * TILE_SIZE,
-                        TILE_SIZE, TILE_SIZE
-                    )
-                )
-    return wall_list
-
-
-def reset_pacman(level):
-    player = Player()
-    ghosts = []
-
-    if level == 1:
-        ghosts.append(Ghost(TILE_SIZE * 9 + 6, TILE_SIZE * 7 + 6, (255, 0, 0), speed=2))
-        ghosts.append(Ghost(TILE_SIZE * 5 + 6, TILE_SIZE * 11 + 6, (255, 105, 180), speed=2))
-    elif level == 2:
-        ghosts.append(Ghost(TILE_SIZE * 9 + 6, TILE_SIZE * 7 + 6, (255, 0, 0), speed=2))
-        ghosts.append(Ghost(TILE_SIZE * 5 + 6, TILE_SIZE * 11 + 6, (255, 105, 180), speed=2))
-        ghosts.append(Ghost(TILE_SIZE * 13 + 6, TILE_SIZE * 11 + 6, (0, 255, 255), speed=2))
-    elif level == 3:
-        ghosts.append(Ghost(TILE_SIZE * 9 + 6, TILE_SIZE * 7 + 6, (255, 0, 0), speed=3.5))
-        ghosts.append(Ghost(TILE_SIZE * 5 + 6, TILE_SIZE * 11 + 6, (255, 105, 180), speed=3.5))
-        ghosts.append(Ghost(TILE_SIZE * 13 + 6, TILE_SIZE * 11 + 6, (0, 255, 255), speed=3.5))
-
-    return player, ghosts, create_pellets()
-
-
-def run_pacman_game(level):
-    stop_menu_music()
-
-    if start_sound:
-        start_sound.play()
-
-    walls = create_walls()
-    player, ghosts, pellets = reset_pacman(level)
-
-    score = 0
-    lives = 3
-    winner = False
-    game_over = False
-
-    while True:
-        clock.tick(FPS)
-
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                return "QUIT"
-
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    return "PACMAN_MENU"
-
-                if event.key == pygame.K_r and (winner or game_over):
-                    player, ghosts, pellets = reset_pacman(level)
-                    score = 0
-                    lives = 3
-                    winner = False
-                    game_over = False
-
-                if not winner and not game_over:
-                    if event.key == pygame.K_LEFT:
-                        player.dx = -player.speed
-                        player.dy = 0
-                    elif event.key == pygame.K_RIGHT:
-                        player.dx = player.speed
-                        player.dy = 0
-                    elif event.key == pygame.K_UP:
-                        player.dx = 0
-                        player.dy = -player.speed
-                    elif event.key == pygame.K_DOWN:
-                        player.dx = 0
-                        player.dy = player.speed
-
-        if not winner and not game_over:
-            player.move(walls)
-            for ghost in ghosts:
-                ghost.move(walls)
-
-            player_rect = pygame.Rect(player.x, player.y, player.size, player.size)
-
-            for pellet in pellets[:]:
-                if player_rect.colliderect(pellet):
-                    pellets.remove(pellet)
-                    score += 10
-                    if coin_sound:
-                        coin_sound.play()
-
-            if len(pellets) == 0:
-                winner = True
-                if victory_sound:
-                    victory_sound.play()
-
-            hit_ghost = False
-            for ghost in ghosts:
-                if player_rect.colliderect(ghost.get_rect()):
-                    hit_ghost = True
-                    break
-
-            if hit_ghost:
-                lives -= 1
-                if lives <= 0:
-                    game_over = True
-                    if game_over_sound:
-                        game_over_sound.play()
-                else:
-                    player, ghosts, _ = reset_pacman(level)
-
-        screen.fill(BLACK)
-        for wall in walls:
-            pygame.draw.rect(screen, BLUE, wall)
-        for pellet in pellets:
-            pygame.draw.circle(screen, WHITE, pellet.center, 3)
-
-        player.draw(screen)
-        for ghost in ghosts:
-            ghost.draw(screen)
-
-        pygame.draw.rect(screen, (40, 40, 40), (0, HEIGHT - 50, WIDTH, 50))
-        score_text = font.render(f"Score: {score}", True, WHITE)
-        level_text = font.render(f"Lvl: {level}", True, YELLOW)
-        lives_text = font.render(f"Lives: {lives}", True, WHITE)
-
-        screen.blit(score_text, (10, HEIGHT - 35))
-        screen.blit(level_text, (WIDTH // 2 - 25, HEIGHT - 35))
-        screen.blit(lives_text, (WIDTH - 100, HEIGHT - 35))
-
-        if winner:
-            winner_text = big_font.render("WINNER!", True, YELLOW)
-            restart_text = font.render("Press R to Play Again | ESC for Menu", True, WHITE)
-            screen.blit(winner_text, (WIDTH // 2 - winner_text.get_width() // 2, HEIGHT // 2 - 40))
-            screen.blit(restart_text, (WIDTH // 2 - restart_text.get_width() // 2, HEIGHT // 2 + 15))
-
-        if game_over:
-            game_over_text = big_font.render("GAME OVER", True, (255, 0, 0))
-            restart_text = font.render("Press R to Restart | ESC for Menu", True, WHITE)
-            screen.blit(game_over_text, (WIDTH // 2 - game_over_text.get_width() // 2, HEIGHT // 2 - 40))
-            screen.blit(restart_text, (WIDTH // 2 - restart_text.get_width() // 2, HEIGHT // 2 + 15))
-
-        pygame.display.flip()
-
-
-def pacman_menu():
-    selected_level = 0
-    options = [
-        ("LEVEL 1 (2 GHOSTS)", (255, 220, 80)),
-        ("LEVEL 2 (3 GHOSTS)", (70, 220, 245)),
-        ("LEVEL 3 (3 FAST GHOSTS)", (255, 80, 80)),
-        ("BACK TO MAIN MENU", (130, 130, 130))
-    ]
-
-    btn_w, btn_h = 360, 48
-    start_y = 120
-
-    while True:
-        clock.tick(FPS)
-        play_menu_music()
-        mouse_pos = pygame.mouse.get_pos()
-
-        for idx in range(len(options)):
-            bx = WIDTH // 2 - btn_w // 2
-            by = start_y + idx * 60
-            rect = pygame.Rect(bx, by, btn_w, btn_h)
-            if rect.collidepoint(mouse_pos):
-                selected_level = idx
-
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                return "QUIT"
-
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_UP:
-                    selected_level = (selected_level - 1) % len(options)
-                elif event.key == pygame.K_DOWN:
-                    selected_level = (selected_level + 1) % len(options)
-                elif event.key == pygame.K_ESCAPE:
-                    return "MAIN_MENU"
-                elif event.key == pygame.K_RETURN:
-                    if selected_level == 0:
-                        res = run_pacman_game(1)
-                    elif selected_level == 1:
-                        res = run_pacman_game(2)
-                    elif selected_level == 2:
-                        res = run_pacman_game(3)
-                    elif selected_level == 3:
-                        return "MAIN_MENU"
-
-                    if res == "QUIT":
-                        return "QUIT"
-
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                if selected_level == 0:
-                    res = run_pacman_game(1)
-                elif selected_level == 1:
-                    res = run_pacman_game(2)
-                elif selected_level == 2:
-                    res = run_pacman_game(3)
-                elif selected_level == 3:
-                    return "MAIN_MENU"
-
-                if res == "QUIT":
-                    return "QUIT"
-
-        screen.fill((30, 30, 30))
-        menu_anim.update_and_draw(screen)
-
-        title_text = big_font.render("PACMAN LEVEL SELECT", True, (70, 220, 245))
-        screen.blit(title_text, (WIDTH // 2 - title_text.get_width() // 2, 40))
-
-        for idx, (text, color) in enumerate(options):
-            bx = WIDTH // 2 - btn_w // 2
-            by = start_y + idx * 60
-            rect = pygame.Rect(bx, by, btn_w, btn_h)
-
-            pygame.draw.rect(screen, color, rect, border_radius=8)
-
-            if idx == selected_level:
-                pygame.draw.rect(screen, WHITE, rect, width=4, border_radius=8)
-
-            txt_surf = font.render(text, True, (0, 0, 0))
-            screen.blit(txt_surf, (rect.centerx - txt_surf.get_width() // 2, rect.centery - txt_surf.get_height() // 2))
-
-        pygame.display.flip()
-
-
 # ---------------- MAIN ARCADE MENU LOOP ----------------
 def main_menu():
-    selected_option = 0
+    catalog = {
+        "Maze & Chase Games": [
+            ("Pac-Man-inspired", "Navigate a maze, collect dots, avoid enemies.", "PACMAN"),
+            ("Bomberman", "Place bombs to destroy blocks and defeat enemies.", "BOMBERMAN"),
+            ("Chip's Challenge", "Solve tile-based puzzles while avoiding hazards.", "CHIPS_CHALLENGE"),
+            ("Gauntlet-inspired", "Explore dungeons with monsters and treasure.", "GAUNTLET"),
+        ],
+        "Platformers": [
+            ("Donkey Kong", "Classic arcade barrel dodging and ladder climbing.", "DONKEY_KONG"),
+            ("Super Mario", "Platforming, secrets, and power-ups.", "SUPER_MARIO"),
+            ("Lode Runner", "Collect gold while avoiding enemies and climbing ladders.", "LODE_RUNNER"),
+            ("Prince of Persia (1989)", "Precision platforming with traps.", "PRINCE_OF_PERSIA"),
+            ("Commander Keen", "Run, jump, collect items, and defeat enemies.", "COMMANDER_KEEN"),
+            ("Jazz Jackrabbit", "Fast-paced side-scrolling shooter.", "JAZZ_JACKRABBIT"),
+            ("Dangerous Dave", "Classic platformer with keys and exits.", "DANGEROUS_DAVE"),
+        ],
+        "Top-Down Action": [
+            ("Agar.io", "Eat smaller cells and avoid larger ones to grow.", "AGARIO"),
+            ("Snake", "Classic snake growth and food collecting.", "SNAKE"),
+            ("Zelda-inspired", "Explore dungeons, fight enemies, collect items.", None),
+            ("Alien Breed-inspired", "Top-down sci-fi shooter.", None),
+            ("Chaos Engine-inspired", "Twin-stick style action.", None),
+        ],
+        "Arcade Shooters": [
+            ("Space Invaders", "Shoot descending alien waves.", "SPACE_INVADERS"),
+            ("Galaga", "Enemy formations with attack patterns.", None),
+            ("1942", "Vertical scrolling airplane shooter.", None),
+            ("Raiden-inspired", "Bullet-dodging vertical shooter.", None),
+        ],
+        "Puzzle Games": [
+            ("Tetris", "Falling blocks and line clearing.", "TETRIS"),
+            ("Dr. Mario", "Match colored capsules.", None),
+            ("Puyo Puyo", "Chain-combo puzzle game.", None),
+            ("Columns", "Match three falling gems.", None),
+        ],
+        "Action & Adventure": [
+            ("Dig Dug", "Dig through the ground and defeat enemies.", "DIG_DUG"),
+            ("Boulder Dash", "Collect gems while avoiding falling rocks.", None),
+            ("Sokoban", "Push crates onto target locations.", None),
+            ("Rogue-inspired", "Procedurally generated dungeon crawler.", None),
+        ],
+        "Racing": [
+            ("Arcade Racing", "Top-down racing and dodging obstacles.", "RACING"),
+            ("Micro Machines-inspired", "Top-down racing on household surfaces.", None),
+            ("Super Off Road-inspired", "Arcade-style off-road racing.", None),
+        ],
+        "Sports & Arcade": [
+            ("Pang (Buster Bros.)", "Pop bouncing balls while avoiding them.", None),
+            ("Arkanoid/Breakout", "Paddle-and-ball brick breaker.", "BREAKOUT"),
+            ("Snow Bros.-inspired", "Trap enemies and roll snowballs.", None),
+        ]
+    }
 
-    buttons = [
-        ("PACMAN", (255, 220, 80)),
-        ("RACING", (255, 60, 60)),
-        ("SPACE INVADERS", (70, 220, 245)),
-        ("SNAKE GAME", (125, 220, 80)),
-        ("TETRIS", (110, 40, 245)),
-        ("DONKEY KONG", (255, 120, 30)),
-        ("AGAR.IO", (255, 105, 180)),
-        ("EXIT", (130, 130, 130))
-    ]
-
-    btn_w, btn_h = 360, 38
-    start_y = 80
-    gap = 10
+    categories = list(catalog.keys())
+    selected_cat_idx = 0
+    selected_game_idx = 0
+    in_game_select = False
 
     while True:
         clock.tick(FPS)
         play_menu_music()
         mouse_pos = pygame.mouse.get_pos()
 
-        for idx in range(len(buttons)):
-            bx = WIDTH // 2 - btn_w // 2
-            by = start_y + idx * (btn_h + gap)
-            rect = pygame.Rect(bx, by, btn_w, btn_h)
-            if rect.collidepoint(mouse_pos):
-                selected_option = idx
+        current_cat_name = categories[selected_cat_idx]
+        current_games = catalog[current_cat_name]
 
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -430,67 +230,117 @@ def main_menu():
                 sys.exit()
 
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_UP:
-                    selected_option = (selected_option - 1) % len(buttons)
-                elif event.key == pygame.K_DOWN:
-                    selected_option = (selected_option + 1) % len(buttons)
-                elif event.key == pygame.K_RETURN:
-                    result = launch_game(selected_option)
-                    if result == "QUIT":
+                if not in_game_select:
+                    if event.key == pygame.K_UP: selected_cat_idx = (selected_cat_idx - 1) % len(categories)
+                    elif event.key == pygame.K_DOWN: selected_cat_idx = (selected_cat_idx + 1) % len(categories)
+                    elif event.key in (pygame.K_RETURN, pygame.K_RIGHT):
+                        in_game_select = True
+                        selected_game_idx = 0
+                    elif event.key == pygame.K_ESCAPE:
                         pygame.quit()
                         sys.exit()
+                else:
+                    if event.key == pygame.K_UP: selected_game_idx = (selected_game_idx - 1) % len(current_games)
+                    elif event.key == pygame.K_DOWN: selected_game_idx = (selected_game_idx + 1) % len(current_games)
+                    elif event.key in (pygame.K_ESCAPE, pygame.K_LEFT): in_game_select = False
+                    elif event.key == pygame.K_RETURN:
+                        game_key = current_games[selected_game_idx][2]
+                        if game_key:
+                            result = launch_game_by_key(game_key)
+                            if result == "QUIT":
+                                pygame.quit()
+                                sys.exit()
 
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                result = launch_game(selected_option)
-                if result == "QUIT":
-                    pygame.quit()
-                    sys.exit()
+                for i, cat_name in enumerate(categories):
+                    cat_rect = pygame.Rect(30, 75 + i * 36, 220, 32)
+                    if cat_rect.collidepoint(mouse_pos):
+                        selected_cat_idx = i
+                        in_game_select = False
+
+                for j, (g_title, g_desc, g_key) in enumerate(current_games):
+                    game_rect = pygame.Rect(270, 105 + j * 42, WIDTH - 300, 38)
+                    if game_rect.collidepoint(mouse_pos):
+                        selected_game_idx = j
+                        in_game_select = True
+                        if g_key:
+                            result = launch_game_by_key(g_key)
+                            if result == "QUIT":
+                                pygame.quit()
+                                sys.exit()
 
         screen.fill((30, 30, 30))
-
-        # Render Background Animations
         menu_anim.update_and_draw(screen)
 
-        # Header Title
         title_text = big_font.render("ARCADE GAMES", True, (70, 220, 245))
-        screen.blit(title_text, (WIDTH // 2 - title_text.get_width() // 2, 22))
+        screen.blit(title_text, (WIDTH // 2 - title_text.get_width() // 2, 15))
+        pygame.draw.line(screen, (80, 80, 100), (30, 65), (WIDTH - 30, 65), 2)
 
-        # Render Buttons
-        for idx, (label, color) in enumerate(buttons):
-            bx = WIDTH // 2 - btn_w // 2
-            by = start_y + idx * (btn_h + gap)
-            rect = pygame.Rect(bx, by, btn_w, btn_h)
+        for i, cat_name in enumerate(categories):
+            y_pos = 75 + (i * 36)
+            is_active = (i == selected_cat_idx)
+            color = (255, 220, 80) if is_active else (150, 160, 180)
+            prefix = "> " if is_active else "  "
+            txt = font_cat.render(f"{prefix}{cat_name}", True, color)
+            screen.blit(txt, (30, y_pos))
 
-            pygame.draw.rect(screen, color, rect, border_radius=8)
+        right_x = 270
+        cat_header = font_cat.render(f"[{current_cat_name.upper()}]", True, (70, 220, 245))
+        screen.blit(cat_header, (right_x, 75))
 
-            if idx == selected_option:
-                pygame.draw.rect(screen, WHITE, rect, width=4, border_radius=8)
+        for j, (g_title, g_desc, g_key) in enumerate(current_games):
+            y_pos = 105 + (j * 42)
+            is_selected = in_game_select and (j == selected_game_idx)
 
-            txt_surf = font.render(label, True, (0, 0, 0))
-            screen.blit(txt_surf, (rect.centerx - txt_surf.get_width() // 2, rect.centery - txt_surf.get_height() // 2))
+            if is_selected:
+                bg_rect = pygame.Rect(right_x - 5, y_pos - 2, WIDTH - right_x - 25, 38)
+                pygame.draw.rect(screen, (50, 55, 75), bg_rect, border_radius=6)
+                pygame.draw.rect(screen, (70, 220, 245), bg_rect, width=1, border_radius=6)
+
+            title_color = (255, 255, 255) if g_key else (120, 120, 120)
+            if is_selected: title_color = (0, 255, 200)
+
+            prefix = "-> " if is_selected else "   "
+            status = "" if g_key else " (Soon)"
+
+            txt_title = font_item.render(f"{prefix}{g_title}{status}", True, title_color)
+            txt_desc = font_desc.render(g_desc, True, (140, 150, 170))
+
+            screen.blit(txt_title, (right_x, y_pos))
+            screen.blit(txt_desc, (right_x + 22, y_pos + 20))
+
+        nav_info = (
+            "[UP/DOWN] Select Category | [ENTER/RIGHT] Browse Games | [ESC] Exit"
+            if not in_game_select else
+            "[UP/DOWN] Select Game | [ENTER] Play | [ESC/LEFT] Back to Categories"
+        )
+        footer = font_desc.render(nav_info, True, (160, 170, 190))
+        screen.blit(footer, (30, HEIGHT - 22))
 
         pygame.display.flip()
 
 
-def launch_game(option):
+def launch_game_by_key(game_key):
     stop_menu_music()
-    if option == 0:
-        return pacman_menu()
-    elif option == 1:
-        return run_racing_game(screen, clock)
-    elif option == 2:
-        return run_space_invaders(screen, clock)
-    elif option == 3:
-        return run_snake(screen, clock)
-    elif option == 4:
-        return run_tetris(screen, clock)
-    elif option == 5:
-        return run_donkey_kong(screen, clock)
-    elif option == 6:
-        return run_agario(screen, clock)
-    elif option == 7:
-        pygame.quit()
-        sys.exit()
+    if game_key == "PACMAN": return pacman_menu()
+    elif game_key == "BOMBERMAN": return run_bomberman(screen, clock)
+    elif game_key == "CHIPS_CHALLENGE": return run_chips_challenge(screen, clock)
+    elif game_key == "GAUNTLET": return run_gauntlet(screen, clock)
+    elif game_key == "DONKEY_KONG": return run_donkey_kong(screen, clock)
+    elif game_key == "SUPER_MARIO": return run_super_mario(screen, clock)
+    elif game_key == "LODE_RUNNER": return run_lode_runner(screen, clock)
+    elif game_key == "PRINCE_OF_PERSIA": return run_prince_of_persia(screen, clock)
+    elif game_key == "COMMANDER_KEEN": return run_commander_keen(screen, clock)
+    elif game_key == "JAZZ_JACKRABBIT": return run_jazz_jackrabbit(screen, clock)
+    elif game_key == "DANGEROUS_DAVE": return run_dangerous_dave(screen, clock)
+    elif game_key == "RACING": return run_racing_game(screen, clock)
+    elif game_key == "SPACE_INVADERS": return run_space_invaders(screen, clock)
+    elif game_key == "SNAKE": return run_snake(screen, clock)
+    elif game_key == "TETRIS": return run_tetris(screen, clock)
+    elif game_key == "AGARIO": return run_agario(screen, clock)
+    elif game_key == "BREAKOUT": return run_breakout(screen, clock)
+    elif game_key == "DIG_DUG": return run_dig_dug(screen, clock)
+    return None
 
 
 if __name__ == "__main__":
